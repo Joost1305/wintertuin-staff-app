@@ -1,7 +1,7 @@
 // The handbook: how every part of the Team app and Wintertuin Finance works.
 // KEEP THIS UP TO DATE: every change to a feature also changes the matching chapter here (and UPDATED).
 // Format per section: [title, html]. Keep the language plain: what you see, what you tap, what happens.
-export const UPDATED = '2026-11-19';
+export const UPDATED = '2026-12-08';
 
 const ul = (...items) => `<ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>`;
 const ol = (...items) => `<ol>${items.map((x) => `<li>${x}</li>`).join('')}</ol>`;
@@ -57,6 +57,7 @@ export const CHAPTERS = [
   { id: 'menucard', app: 'team', title: 'Menukaarten', routes: ['menucard'], sections: [
     ['Bekijken en delen', p('Tik op een menukaart (bijvoorbeeld lunch of diner) om hem schermvullend te zien. Met <strong>Delen</strong> stuur je de pdf via WhatsApp of mail, met <strong>PDF</strong> download je hem. Op een computer is er ook een knop <strong>WhatsApp</strong>: de pdf wordt gedownload en WhatsApp opent, sleep de pdf dan in het gesprek.')],
     ['Een kaart samenstellen (managers)', ol('Tik op het potlood.', 'Kies per onderdeel gerechten uit de database. Uitvinken haalt een gerecht echt weg.', 'Sleep gerechten in de goede volgorde.', 'Vul eventueel <strong>geldig van</strong> en <strong>tot</strong> in. Verlopen kaarten gaan naar het archief.') + tip('Pas je de naam van een gerecht aan, dan verandert hij op alle kaarten mee. Op de computer scrollen de kaart en het bewerkdeel los van elkaar.')],
+    ['Tafelkaartjes printen', p('Een kaartje voor op tafel: de gerechten links, logo, titel en dranken rechts, op de achterkant een afbeelding. Open een kaart en tik op <strong>Tafelkaartjes</strong>.') + ol('Kies het formaat: <strong>A6</strong> (4 per A4), <strong>A5</strong> (2 per A4) of <strong>A4</strong> (1 per A4, niet snijden).', 'Kies de versiering (hulst, geen of een eigen afbeelding) en de achterkant (de kas of een eigen afbeelding, met rand of tot de rand). Uploaden kan alleen een manager.', 'Tik op <strong>Pdf maken</strong>. Pagina 1 zijn de voorkanten met snijtekens, pagina 2 de achterkanten.', 'Print dubbelzijdig op <strong>werkelijke grootte</strong> (100%). A6 en A4: liggend, omslaan via de korte zijde. A5: staand, omslaan via de lange zijde.', 'Snijd langs de snijtekens: eerst de buitenranden, dan door het midden.') + tip('Een kaartje is iets kleiner dan echt A6 of A5, omdat de printer ruimte nodig heeft voor de snijtekens. Is het menu te lang, dan wordt de tekst kleiner; past het dan nog niet, kies een groter formaat. Welke blokken rechts bij de dranken staan, zet je in de bewerker per blok met het vinkje <em>Tafelkaartje: in de rechterkolom</em>. Print eerst één testvel.')],
   ] },
   { id: 'events', app: 'team', title: 'Events', routes: ['events'], sections: [
     ['Overzicht', p('Events staan in een lijst of een kalender. Een event is eerst een <strong>Optie</strong> (offerte) en daarna <strong>Bevestigd</strong>. Elk event heeft een BEO: één plek voor gast, gasten, menu, draaiboek, opstelling en geld. Bij elke wijziging bewaart de app een nieuwe versie (v1, v2…), met de wijzigingen erbij.')],
