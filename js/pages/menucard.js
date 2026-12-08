@@ -8,6 +8,7 @@ import { isDesktop, whatsappDesktop } from '../sheet.js';
 import { SEASONS, seasonName, fitsSeason, seasonPills } from '../seasons.js';
 import { sb } from '../data.js';
 import { ALLERGENS, editDish } from './menu.js';
+import { openTableCard, tableRight } from '../tablecard.js';
 
 const L = (o) => o[lang()] || o.en;
 const AL_NL = { gluten: 'Gluten', crustaceans: 'Schaaldieren', eggs: 'Eieren', fish: 'Vis', peanuts: "Pinda's", soy: 'Soja', milk: 'Melk', nuts: 'Noten', celery: 'Selderij',
@@ -88,7 +89,7 @@ const validLine = (c) => {
 };
 
 // ------------------------------------------------------------------ what a section shows
-function sectionItems(sec, menu, lib = menu) {
+export function sectionItems(sec, menu, lib = menu) {
   // one list per section, in one order: dishes of the linked category, dishes picked from the database, own lines.
   // Dishes come by id, so a new name or price in the database shows on the card straight away.
   const fromCat = sec.cat ? menu.filter((m) => (m.category || '') === sec.cat) : [];
@@ -229,6 +230,7 @@ function drawViewer() {
         <button type="button" class="mcv-btn" id="mcv-share" aria-label="${L({ en: 'Share', nl: 'Delen' })}"><i class="ic ic-share" aria-hidden="true"></i><span>${L({ en: 'Share', nl: 'Delen' })}</span></button>
         ${isDesktop() ? `<button type="button" class="mcv-btn" id="mcv-wa" aria-label="WhatsApp"><i class="ic ic-whatsapp" aria-hidden="true"></i><span>WhatsApp</span></button>` : ''}
         <button type="button" class="mcv-btn" id="mcv-pdf" aria-label="${L({ en: 'Download PDF', nl: 'Pdf downloaden' })}"><i class="ic ic-download" aria-hidden="true"></i><span>PDF</span></button>
+        ${c.kind !== 'allergens' ? `<button type="button" class="mcv-btn" id="mcv-table" aria-label="${L({ en: 'Table cards', nl: 'Tafelkaartjes' })}" title="${L({ en: 'Table cards: print double-sided and cut', nl: 'Tafelkaartjes: dubbelzijdig printen en snijden' })}"><i class="ic ic-utensils" aria-hidden="true"></i><span>${L({ en: 'Table cards', nl: 'Tafelkaartjes' })}</span></button>` : ''}
         <button type="button" class="mcv-btn mcv-wide" id="mc-print" aria-label="${L({ en: 'Print', nl: 'Printen' })}"><i class="ic ic-printer" aria-hidden="true"></i><span>${L({ en: 'Print', nl: 'Printen' })}</span></button>
         ${mgr ? `<a class="mcv-btn" href="#/menucard/${c.id}/edit" id="mcv-edit" aria-label="${L({ en: 'Edit this card', nl: 'Deze kaart bewerken' })}" title="${L({ en: 'Edit', nl: 'Bewerken' })}"><i class="ic ic-pencil" aria-hidden="true"></i></a>` : ''}
       </div>
@@ -237,6 +239,7 @@ function drawViewer() {
   </div>`;
   preview();
   $('#mc-print').onclick = () => printHtml(cardSheet(c, menu, lib));
+  const tb = $('#mcv-table'); if (tb) tb.onclick = () => openTableCard(c, menu, lib, () => saveCards(cards));
   $('#mcv-pdf').onclick = () => withPdf($('#mcv-pdf'), (file) => download(file));
   $('#mcv-share').onclick = () => withPdf($('#mcv-share'), (file) => shareFile(file));
   // on a computer: download the PDF and open WhatsApp (once the PDF is ready the window opens straight from the click)
@@ -283,12 +286,12 @@ async function shareFile(file) {
   toast(L({ en: 'This browser cannot share files, so the PDF was downloaded. Send it from your downloads.', nl: 'Deze browser kan geen bestanden delen, dus de pdf is gedownload. Stuur hem door vanuit je downloads.' }));
 }
 
-function loadScript(src, glob) {
+export function loadScript(src, glob) {
   if (window[glob]) return Promise.resolve(window[glob]);
   return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = () => res(window[glob]); s.onerror = () => rej(new Error(`${src} did not load`)); document.head.appendChild(s); });
 }
 // html2canvas draws the text in this window, so the card's fonts must be known here too, under the same names
-async function mainFonts() {
+export async function mainFonts() {
   if (!document.getElementById('mc-fonts')) {
     const st = document.createElement('style'); st.id = 'mc-fonts';
     st.textContent = `@font-face{font-family:WTSerif;src:url(fonts/young-serif.woff2) format('woff2')}
@@ -374,6 +377,7 @@ function draw() {
               <select data-s="${si}" data-f="cat"><option value="">${L({ en: 'No category: own lines only', nl: 'Geen categorie: alleen eigen regels' })}</option>${cats.map((k) => `<option ${s.cat === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}${s.cat && !cats.includes(s.cat) ? `<option selected>${esc(s.cat)}</option>` : ''}</select></div>
             <input data-s="${si}" data-f="sub" value="${esc(s.sub || '')}" placeholder="${L({ en: 'Line under the title (optional), such as the times', nl: 'Regel onder de titel (optioneel), zoals de tijden' })}">
             <label class="check small"><input type="checkbox" data-s="${si}" data-f="newPage" ${s.newPage ? 'checked' : ''}> ${L({ en: 'Start a new page here', nl: 'Hier een nieuwe pagina beginnen' })}</label>
+            <label class="check small"><input type="checkbox" data-s="${si}" data-f="tableRight" ${tableRight(s) ? 'checked' : ''}> ${L({ en: 'Table card: in the right column, with the drinks', nl: 'Tafelkaartje: in de rechterkolom, bij de dranken' })}</label>
             ${s.newPage ? `<input data-s="${si}" data-f="pageTitle" value="${esc(s.pageTitle || '')}" placeholder="${L({ en: 'Title of that page', nl: 'Titel van die pagina' })}">` : ''}
             ${(() => { const all = sectionItems(s, menu, lib); const list = all.filter((x) => !x.hidden);
               return `<ul class="mc-items" data-sec="${si}">${list.map((x, xi) => `<li data-key="${esc(x.key)}">

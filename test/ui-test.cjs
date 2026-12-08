@@ -758,6 +758,24 @@ const login = async (p) => { await p.goto(BASE); await p.waitForSelector('#login
       if (!(await p.$('#printArea .mc-page'))) throw new Error('no printed card');
       await p.screenshot({ path: `${OUT}/27-menucard.png`, fullPage: false });
       await p.goto(BASE + '#/menucard/allergens'); await p.waitForFunction(() => /Allergenenkaart/.test(document.querySelector('#mc-frame').srcdoc || '')); });
+    await step('table cards: dialog with front and back, sizes, a PDF with two A4 pages; no button on the allergen chart', async () => {
+      await p.goto(BASE + '#/menucard/lunch'); await p.waitForSelector('#mcv-table');
+      await p.click('#mcv-table'); await p.waitForSelector('.tc-dlg #tc-frame');
+      await p.waitForFunction(() => { const f = document.querySelector('#tc-frame'); return f && f.contentDocument && f.contentDocument.querySelector('.tc-face h1'); });
+      if (!(await p.$('.tc-dlg .tc-back img'))) throw new Error('no back preview');
+      await p.click('[data-size=a5]'); await p.waitForSelector('[data-size=a5].on');
+      if (!/lange zijde/.test(await p.textContent('.tc-steps'))) throw new Error('A5 steps should say long edge');
+      await p.click('[data-size=a6]'); await p.waitForSelector('[data-size=a6].on');
+      if (!/korte zijde/.test(await p.textContent('.tc-steps'))) throw new Error('A6 steps should say short edge');
+      await p.screenshot({ path: `${OUT}/27c-tablecards.png` });
+      const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#tc-pdf')]);
+      const buf = fs.readFileSync(await dl.path()).toString('latin1');
+      if ((buf.match(/\/Type \/Page\b/g) || []).length !== 2) throw new Error('PDF should have 2 pages');
+      if (!/tafelkaart/i.test(dl.suggestedFilename())) throw new Error(dl.suggestedFilename());
+      await p.click('.tc-dlg [data-x]'); if (await p.$('.tc-dlg')) throw new Error('dialog did not close');
+      await p.goto(BASE + '#/menucard/allergens'); await p.waitForSelector('.mc-viewer #mc-print');
+      if (await p.$('#mcv-table')) throw new Error('table card button on the allergen chart');
+    });
     await step('menu cards: drag a dish; valid until a past date sends a card to the card archive; use it again', async () => {
       await p.goto(BASE + '#/menucard/dinner/edit'); await p.waitForSelector('.mc-items[data-sec="0"] li');
       const names = await p.$$eval('.mc-items[data-sec="0"] .mc-i-n', (x) => x.map((e) => e.textContent));
