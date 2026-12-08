@@ -767,6 +767,11 @@ const login = async (p) => { await p.goto(BASE); await p.waitForSelector('#login
       if (!/lange zijde/.test(await p.textContent('.tc-steps'))) throw new Error('A5 steps should say long edge');
       await p.click('[data-size=a6]'); await p.waitForSelector('[data-size=a6].on');
       if (!/korte zijde/.test(await p.textContent('.tc-steps'))) throw new Error('A6 steps should say short edge');
+      await p.click('[data-orient=portrait]'); await p.waitForSelector('[data-orient=portrait].on');
+      if (!/staand/.test(await p.textContent('.tc-steps')) || !/lange zijde/.test(await p.textContent('.tc-steps'))) throw new Error('A6 portrait: portrait sheet, long edge');
+      await p.waitForFunction(() => { const f = document.querySelector('#tc-frame'); return f && f.contentDocument && f.contentDocument.querySelector('.tc-face.portrait .tc-one h1'); });
+      await p.click('[data-orient=landscape]'); await p.waitForSelector('[data-orient=landscape].on');
+      if (await p.$('[data-orn=default]')) throw new Error('holly should be gone');
       await p.screenshot({ path: `${OUT}/27c-tablecards.png` });
       const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#tc-pdf')]);
       const buf = fs.readFileSync(await dl.path()).toString('latin1');

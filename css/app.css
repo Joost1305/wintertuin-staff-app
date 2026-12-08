@@ -1733,3 +1733,4 @@ body.sheet-open { overflow: hidden; }
 #tc-pdf.busy { opacity: .6; cursor: progress; }
 @media (max-width: 560px) { .tc-prev { grid-template-columns: 1fr; } .tc-lbl { min-width: 0; width: 100%; } }
 .k-overlay.tc-overlay { z-index: 1000; }
+.tc-prev.por { grid-template-columns: repeat(2, minmax(0, 230px)); justify-content: center; }

@@ -2,7 +2,8 @@
 // Front: the dishes on the left, logo, title and drinks on the right. Back: a picture (the greenhouse postcard by default).
 // A6 = 4 per A4, A5 = 2 per A4, A4 = 1 per A4 (no cutting). The PDF has crop marks, a 2 mm bleed and prints at 100%,
 // so the cut lines land where they should and a small shift between front and back on the printer does not show.
-// Settings per card live in card.table: { size, codes, ornament, back, backFit }.
+// Landscape cards: dishes left, logo and drinks right. Portrait cards: one column, logo and title on top.
+// Settings per card live in card.table: { size, orient, codes, ornament, back, backFit }.
 import { isManager, esc, toast, toastError } from './core.js';
 import { lang } from './i18n.js';
 import { sb } from './data.js';
@@ -21,26 +22,29 @@ const money = (p) => {
 };
 
 export const DEFAULT_BACK = 'img/tafelkaart-kas.jpg';
-export const DEFAULT_ORNAMENT = 'img/tafelkaart-hulst.png';
 const BLEED = 2; // mm of background past the cut line, so a cut a hair off never shows white
 const MARGIN = 11; // mm around the cards on the sheet: room for the crop marks inside what a printer can print
 
-// sheet in mm, cards across and down; cut: crop marks and bleed
+// sheet in mm for a landscape card, cards across and down; cut: crop marks and bleed. A portrait card turns the sheet.
 export const SIZES = {
-  a6: { label: 'A6', per: 4, sheet: [297, 210], cols: 2, rows: 2, cut: true, landscape: true },
-  a5: { label: 'A5', per: 2, sheet: [210, 297], cols: 1, rows: 2, cut: true, landscape: false },
-  a4: { label: 'A4', per: 1, sheet: [297, 210], cols: 1, rows: 1, cut: false, landscape: true },
+  a6: { label: 'A6', per: 4, sheet: [297, 210], cols: 2, rows: 2, cut: true },
+  a5: { label: 'A5', per: 2, sheet: [210, 297], cols: 1, rows: 2, cut: true },
+  a4: { label: 'A4', per: 1, sheet: [297, 210], cols: 1, rows: 1, cut: false },
 };
-export function cardDims(size) {
+export function cardDims(size, orient = 'landscape') {
   const s = SIZES[size] || SIZES.a6;
+  const portrait = orient === 'portrait';
+  const sheet = portrait ? [s.sheet[1], s.sheet[0]] : s.sheet;
+  const cols = portrait ? s.rows : s.cols; const rows = portrait ? s.cols : s.rows;
   const m = s.cut ? MARGIN : 0; const b = s.cut ? BLEED : 0;
-  return { ...s, m, b, w: (s.sheet[0] - 2 * m) / s.cols, h: (s.sheet[1] - 2 * m) / s.rows };
+  return { ...s, sheet, cols, rows, portrait, landscape: sheet[0] > sheet[1], m, b, w: (sheet[0] - 2 * m) / cols, h: (sheet[1] - 2 * m) / rows };
 }
 export function tableSettings(card) {
   const t = card.table || {};
-  return { size: SIZES[t.size] ? t.size : 'a6', codes: !!t.codes, ornament: t.ornament || 'default', back: t.back || 'default', backFit: t.backFit === 'cover' ? 'cover' : 'contain' };
+  return { size: SIZES[t.size] ? t.size : 'a6', orient: t.orient === 'portrait' ? 'portrait' : 'landscape', codes: !!t.codes,
+    ornament: !t.ornament || t.ornament === 'default' ? 'none' : t.ornament, back: t.back || 'default', backFit: t.backFit === 'cover' ? 'cover' : 'contain' };
 }
-const ornamentUrl = (st) => (st.ornament === 'none' ? '' : st.ornament === 'default' ? DEFAULT_ORNAMENT : st.ornament);
+const ornamentUrl = (st) => (st.ornament === 'none' ? '' : st.ornament);
 const backUrl = (st) => (st.back === 'default' ? DEFAULT_BACK : st.back);
 
 // drinks go to the right column, next to the title; a manager can move any section with its checkbox in the editor
@@ -53,12 +57,13 @@ const FONTS = `@font-face{font-family:WTSerif;src:url(fonts/young-serif.woff2) f
   @font-face{font-family:WTSans;src:url(fonts/inter-400-italic.woff2) format('woff2');font-style:italic}`;
 
 // the font size the card starts at; fitFace makes it smaller when the menu is long
-export const startSize = (d) => 10 * Math.pow(d.w / 297, 0.8);
+export const startSize = (d) => 10 * Math.pow(Math.max(d.w, d.h) / 297, 0.8) * (d.portrait ? 0.95 : 1);
 
 // The front of one card, with its bleed: a box of (w + 2b) x (h + 2b) mm
 export function faceHtml(card, menu, lib, st) {
-  const d = cardDims(st.size);
-  const pad = Math.max(6, d.h * 0.075);
+  const d = cardDims(st.size, st.orient);
+  const short = Math.min(d.w, d.h);
+  const pad = Math.max(6, short * 0.075);
   const secs = (card.sections || []).map((s) => ({ s, items: sectionItems(s, menu, lib).filter((x) => !x.hidden) })).filter((x) => x.items.length || x.s.title);
   let left = secs.filter((x) => !tableRight(x.s)); let right = secs.filter((x) => tableRight(x.s));
   if (!left.length) { left = right; right = []; }
@@ -89,13 +94,18 @@ export function faceHtml(card, menu, lib, st) {
   .tc-dish .p{font:400 1.25em WTSerif,Georgia,serif;white-space:nowrap}
   .tc-note{margin-top:auto;padding-top:.9em;text-align:center;font-style:italic;color:#22503F;font-size:1.02em}
   .tc-foot{text-align:center;color:#5A6A62;font-size:.82em;line-height:1.35;padding-top:.5em}
-  .tc-orn{display:block;height:${(d.h * 0.12).toFixed(1)}mm;width:auto;margin:.35em auto .15em}`;
+  .tc-one{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+  .tc-one .tc-head{margin-bottom:1.1em}.tc-one .tc-sec:first-of-type{margin-top:0}
+  .tc-one .tc-drinks{margin-top:1.1em;padding-top:1em;border-top:.6pt solid #A7C4B0}.tc-one .tc-drinks .tc-sec:first-child{margin-top:0}
+  .tc-orn{display:block;height:${(short * 0.12).toFixed(1)}mm;width:auto;margin:.35em auto .15em}`;
   const legend = st.codes ? `<br>Allergenen: ${ALLERGENS.map((a, i) => `${i + 1} ${AL_NL[a]}`).join(', ')}` : '<br>Vragen over allergenen? Vraag het ons.';
-  return `<style>${css}</style><div class="tc-face"><div class="tc-cols">
-    <div class="tc-left">${left.map(sec).join('')}</div>
-    <div class="tc-right"><div class="tc-head"><img src="img/logo.png" alt="Wintertuin"><h1>${esc(card.title || '')}</h1>${card.subtitle ? `<div class="tc-sub">${esc(card.subtitle)}</div>` : ''}
-      ${card.priceLine ? `<div class="tc-price">${esc(card.priceLine)}</div>` : ''}${card.intro ? `<div class="tc-intro">${esc(card.intro)}</div>` : ''}</div>
-      ${right.map(sec).join('')}${card.note ? `<div class="tc-note">${esc(card.note)}</div>` : ''}</div></div>
+  const head = `<div class="tc-head"><img src="img/logo.png" alt="Wintertuin"><h1>${esc(card.title || '')}</h1>${card.subtitle ? `<div class="tc-sub">${esc(card.subtitle)}</div>` : ''}
+      ${card.priceLine ? `<div class="tc-price">${esc(card.priceLine)}</div>` : ''}${card.intro ? `<div class="tc-intro">${esc(card.intro)}</div>` : ''}</div>`;
+  const note = card.note ? `<div class="tc-note">${esc(card.note)}</div>` : '';
+  const body = d.portrait
+    ? `<div class="tc-one">${head}${left.map(sec).join('')}${right.length ? `<div class="tc-drinks">${right.map(sec).join('')}</div>` : ''}${note}</div>`
+    : `<div class="tc-cols"><div class="tc-left">${left.map(sec).join('')}</div><div class="tc-right">${head}${right.map(sec).join('')}${note}</div></div>`;
+  return `<style>${css}</style><div class="tc-face ${d.portrait ? 'portrait' : ''}">${body}
     ${orn ? `<img class="tc-orn" src="${esc(orn)}" alt="" crossorigin="anonymous">` : ''}
     <div class="tc-foot">Wintertuin, Cantonspark Baarn${legend}</div></div>`;
 }
@@ -103,7 +113,7 @@ export function faceHtml(card, menu, lib, st) {
 // Make the text smaller step by step until both columns fit. ok: false when it still does not fit at the smallest size.
 export function fitFace(doc, start) {
   const face = doc.querySelector('.tc-face'); if (!face) return { ok: true, k: start };
-  const cols = [...doc.querySelectorAll('.tc-left, .tc-right')];
+  const cols = [...doc.querySelectorAll('.tc-left, .tc-right, .tc-one')];
   const fits = () => cols.every((c) => c.scrollHeight <= c.clientHeight + 1);
   let k = start;
   for (let i = 0; i < 40; i++) {
@@ -139,7 +149,7 @@ async function backImage(st, d) {
     let w = cv.width; let h = w / r; if (h < cv.height) { h = cv.height; w = h * r; }
     g.drawImage(im, (cv.width - w) / 2, (cv.height - h) / 2, w, h);
   } else {
-    const inset = (d.b + Math.max(5, d.h * 0.06)) * pxmm; const bw = cv.width - 2 * inset; const bh = cv.height - 2 * inset;
+    const inset = (d.b + Math.max(5, Math.min(d.w, d.h) * 0.06)) * pxmm; const bw = cv.width - 2 * inset; const bh = cv.height - 2 * inset;
     let w = bw; let h = w / r; if (h > bh) { h = bh; w = h * r; }
     g.drawImage(im, (cv.width - w) / 2, (cv.height - h) / 2, w, h);
   }
@@ -150,7 +160,7 @@ async function backImage(st, d) {
 // All cards on a sheet are the same and sit symmetrically, so the backs land behind the fronts whichever way the sheet turns.
 export async function makeTablePdf(card, menu, lib, st) {
   await Promise.all([loadScript('vendor/html2canvas.min.js', 'html2canvas'), loadScript('vendor/jspdf.min.js', 'jspdf')]);
-  const d = cardDims(st.size);
+  const d = cardDims(st.size, st.orient);
   const fr = document.createElement('iframe');
   fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1;
   fr.style.cssText = 'position:fixed;left:-12000px;top:0;width:1200px;height:900px;border:0;visibility:visible';
@@ -180,27 +190,26 @@ export async function makeTablePdf(card, menu, lib, st) {
     }
     pdf.addPage('a4', d.landscape ? 'landscape' : 'portrait');
     put(back, 'tcback');
-    const name = `Wintertuin tafelkaart ${String(card.title || card.name || 'menu').replace(/[\\/:*?"<>|]/g, '')} ${d.label}.pdf`;
+    const name = `Wintertuin tafelkaart ${String(card.title || card.name || 'menu').replace(/[\\/:*?"<>|]/g, '')} ${d.label} ${d.portrait ? 'staand' : 'liggend'}.pdf`;
     return { file: new File([pdf.output('blob')], name, { type: 'application/pdf' }), fit };
   } finally { fr.remove(); }
 }
 
-export function printSteps(size) {
-  const d = cardDims(size);
+export function printSteps(size, orient) {
+  const d = cardDims(size, orient);
   const flip = d.landscape ? 'korte zijde' : 'lange zijde';
   const steps = [
     `Print op A4, ${d.landscape ? 'liggend' : 'staand'}, dubbelzijdig, <strong>omslaan via de ${flip}</strong>.`,
     'Kies bij schaal of formaat <strong>Werkelijke grootte</strong> (100%), niet "Aanpassen aan pagina". Anders kloppen de snijtekens niet.',
   ];
   if (d.cut) {
-    steps.push(size === 'a6'
-      ? 'Snijd langs de snijtekens: eerst de vier buitenranden, dan één keer horizontaal en één keer verticaal door het midden.'
-      : 'Snijd langs de snijtekens: eerst de vier buitenranden, dan één keer horizontaal door het midden.');
+    const mid = [d.rows > 1 ? 'één keer horizontaal' : '', d.cols > 1 ? 'één keer verticaal' : ''].filter(Boolean).join(' en ');
+    steps.push(`Snijd langs de snijtekens: eerst de vier buitenranden, dan ${mid} door het midden.`);
   } else steps.push('Niet snijden: het hele vel is de kaart.');
   steps.push('Print eerst één testvel en houd het tegen het licht: staat de achterkant recht achter de voorkant?');
   return steps;
 }
-const sizeNote = (size) => { const d = cardDims(size); return `${Math.round(d.w)} x ${Math.round(d.h)} mm`; };
+const sizeNote = (d) => `${Math.round(d.w)} x ${Math.round(d.h)} mm`;
 
 // ------------------------------------------------------------------ the dialog
 export function openTableCard(card, menu, lib, onSave) {
@@ -213,21 +222,23 @@ export function openTableCard(card, menu, lib, onSave) {
   document.body.appendChild(dlg);
   const chip = (on, attr, label) => `<button type="button" class="chip ${on ? 'on' : ''}" ${attr}>${label}</button>`;
   const paint = () => {
-    const d = cardDims(st.size);
+    const d = cardDims(st.size, st.orient);
     dlg.innerHTML = `<div class="k-msg tc-dlg">
       <div class="dp-head"><h2>${L({ en: 'Table cards', nl: 'Tafelkaartjes printen' })}</h2><button type="button" class="dish-pencil" data-x aria-label="${L({ en: 'Close', nl: 'Sluiten' })}"><i class="ic ic-x" aria-hidden="true"></i></button></div>
       <p class="small muted">${L({ en: 'This menu on the front, a picture on the back. Printed double-sided on A4 with crop marks.', nl: 'Dit menu op de voorkant, een afbeelding op de achterkant. Dubbelzijdig op A4, met snijtekens.' })}</p>
       <div class="tc-row"><span class="tc-lbl">${L({ en: 'Size', nl: 'Formaat' })}</span><div class="chips">
         ${Object.entries(SIZES).map(([k, s]) => chip(st.size === k, `data-size="${k}"`, `${s.label} <small>${s.per} per A4</small>`)).join('')}</div></div>
-      <div class="tiny muted">${d.cut ? L({ en: `Card ${sizeNote(st.size)}: a little smaller than ${d.label}, the printer needs room for the crop marks.`, nl: `Kaartje van ${sizeNote(st.size)}: iets kleiner dan ${d.label}, de printer heeft ruimte nodig voor de snijtekens.` }) : L({ en: 'The whole sheet is the card.', nl: 'Het hele vel is de kaart.' })}</div>
-      <div class="tc-prev">
+      <div class="tc-row"><span class="tc-lbl">${L({ en: 'Card', nl: 'Kaartje' })}</span><div class="chips">
+        ${chip(!d.portrait, 'data-orient="landscape"', L({ en: 'Landscape', nl: 'Liggend' }))}${chip(d.portrait, 'data-orient="portrait"', L({ en: 'Portrait', nl: 'Staand' }))}</div></div>
+      <div class="tiny muted">${d.cut ? L({ en: `Card ${sizeNote(d)}: a little smaller than ${d.label}, the printer needs room for the crop marks.`, nl: `Kaartje van ${sizeNote(d)}: iets kleiner dan ${d.label}, de printer heeft ruimte nodig voor de snijtekens.` }) : L({ en: 'The whole sheet is the card.', nl: 'Het hele vel is de kaart.' })}</div>
+      <div class="tc-prev ${d.portrait ? 'por' : ''}">
         <figure><div class="tc-box" style="aspect-ratio:${d.w + 2 * d.b}/${d.h + 2 * d.b}"><iframe id="tc-frame" title="${L({ en: 'Front', nl: 'Voorkant' })}"></iframe></div><figcaption>${L({ en: 'Front', nl: 'Voorkant' })}</figcaption></figure>
         <figure><div class="tc-box tc-back ${st.backFit}" style="aspect-ratio:${d.w + 2 * d.b}/${d.h + 2 * d.b}"><img src="${esc(backUrl(st))}" alt="" crossorigin="anonymous"></div><figcaption>${L({ en: 'Back', nl: 'Achterkant' })}</figcaption></figure>
       </div>
       <div class="small" id="tc-fit" aria-live="polite"></div>
       <div class="tc-row"><span class="tc-lbl">${L({ en: 'Decoration', nl: 'Versiering' })}</span><div class="chips">
-        ${chip(st.ornament === 'default', 'data-orn="default"', L({ en: 'Holly', nl: 'Hulst' }))}${chip(st.ornament === 'none', 'data-orn="none"', L({ en: 'None', nl: 'Geen' }))}
-        ${!['default', 'none'].includes(st.ornament) ? chip(true, 'data-orn="keep"', L({ en: 'Own picture', nl: 'Eigen afbeelding' })) : ''}
+        ${chip(st.ornament === 'none', 'data-orn="none"', L({ en: 'None', nl: 'Geen' }))}
+        ${st.ornament !== 'none' ? chip(true, 'data-orn="keep"', L({ en: 'Own picture', nl: 'Eigen afbeelding' })) : ''}
         ${mgr ? `<label class="chip" for="tc-up-orn">+ ${L({ en: 'Upload', nl: 'Uploaden' })}</label><input type="file" id="tc-up-orn" accept="image/png,image/jpeg,image/webp" hidden>` : ''}</div></div>
       <div class="tc-row"><span class="tc-lbl">${L({ en: 'Back', nl: 'Achterkant' })}</span><div class="chips">
         ${chip(st.back === 'default', 'data-back="default"', L({ en: 'Greenhouse', nl: 'Kas (ansichtkaart)' }))}
@@ -235,13 +246,13 @@ export function openTableCard(card, menu, lib, onSave) {
         ${mgr ? `<label class="chip" for="tc-up-back">+ ${L({ en: 'Upload', nl: 'Uploaden' })}</label><input type="file" id="tc-up-back" accept="image/png,image/jpeg,image/webp" hidden>` : ''}
         <span class="tc-sep"></span>${chip(st.backFit === 'contain', 'data-fit="contain"', L({ en: 'With border', nl: 'Met rand' }))}${chip(st.backFit === 'cover', 'data-fit="cover"', L({ en: 'To the edge', nl: 'Tot de rand' }))}</div></div>
       <label class="check small"><input type="checkbox" id="tc-codes" ${st.codes ? 'checked' : ''}> ${L({ en: 'Allergen numbers on the card', nl: 'Allergeennummers op de kaart' })}</label>
-      <div class="tc-steps"><strong>${L({ en: 'How to print', nl: 'Zo print je' })}</strong><ol>${printSteps(st.size).map((x) => `<li>${x}</li>`).join('')}</ol></div>
+      <div class="tc-steps"><strong>${L({ en: 'How to print', nl: 'Zo print je' })}</strong><ol>${printSteps(st.size, st.orient).map((x) => `<li>${x}</li>`).join('')}</ol></div>
       <div class="modal-actions"><button type="button" class="btn" data-x>${L({ en: 'Close', nl: 'Sluiten' })}</button><button type="button" class="btn-primary" id="tc-pdf"><i class="ic ic-download" aria-hidden="true"></i> ${L({ en: 'Make PDF', nl: 'Pdf maken' })}</button></div></div>`;
     bindDlg(); preview();
   };
   const preview = async () => {
     const fr = dlg.querySelector('#tc-frame'); if (!fr) return;
-    const d = cardDims(st.size);
+    const d = cardDims(st.size, st.orient);
     try {
       const doc = await ready(fr, faceHtml(card, menu, lib, st));
       const fit = fitFace(doc, startSize(d));
@@ -267,6 +278,7 @@ export function openTableCard(card, menu, lib, onSave) {
   function bindDlg() {
     dlg.querySelectorAll('[data-x]').forEach((b) => (b.onclick = close));
     dlg.querySelectorAll('[data-size]').forEach((b) => (b.onclick = () => set('size', b.dataset.size)));
+    dlg.querySelectorAll('[data-orient]').forEach((b) => (b.onclick = () => set('orient', b.dataset.orient)));
     dlg.querySelectorAll('[data-orn]').forEach((b) => (b.onclick = () => { if (b.dataset.orn !== 'keep') set('ornament', b.dataset.orn); }));
     dlg.querySelectorAll('[data-back]').forEach((b) => (b.onclick = () => { if (b.dataset.back !== 'keep') set('back', b.dataset.back); }));
     dlg.querySelectorAll('[data-fit]').forEach((b) => (b.onclick = () => set('backFit', b.dataset.fit)));
