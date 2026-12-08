@@ -41,6 +41,32 @@ let picked = new Set();
 let archivedCount = 0;
 let menuCards = [];
 
+// Dishes in an "Event: ..." category belong to an event (linked in the event's menu, or by name in its title or client).
+// The day after the last such event they are past: they go to the archive by themselves and leave the Menu page.
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export function pastEventDishes(dishes, events, today = todayIso()) {
+  return dishes.filter((m) => /^event\s*:/i.test(m.category || '')).filter((m) => {
+    const name = m.category.replace(/^event\s*:\s*/i, '').trim().toLowerCase();
+    const evs = events.filter((e) => (e.menu || []).some((x) => x && x.item_id === m.id)
+      || (name && [e.title, e.client_name].some((v) => String(v || '').toLowerCase().includes(name))));
+    return evs.length > 0 && evs.every((e) => e.event_date && e.event_date < today);
+  });
+}
+async function archivePastEvents(list) {
+  let past = [];
+  try { const { data } = await sb.from('events').select('id, title, client_name, event_date, menu'); past = pastEventDishes(list, data || []); } catch { return list; }
+  if (!past.length) return list;
+  const ids = new Set(past.map((m) => m.id));
+  if (isManager()) {
+    try {
+      check(await sb.from('menu_items').update({ active: false }).in('id', [...ids]));
+      const cats = [...new Set(past.map((m) => m.category.replace(/^event\s*:\s*/i, '')))].join(', ');
+      toast(L({ en: `Event over: ${past.length} dishes moved to the archive (${cats})`, nl: `Event geweest: ${past.length} gerechten naar het archief (${cats})` }));
+    } catch (e) { toastError(e); }
+  }
+  return list.filter((m) => !ids.has(m.id));
+}
+
 export async function renderMenu(args = []) {
   if ((args[0] === 'dishes' || args[0] === 'archive') && isManager()) return renderDishDb();
   app().innerHTML = `<div class="card empty"><span class="spinner"></span></div>`;
@@ -53,7 +79,7 @@ export async function renderMenu(args = []) {
     isManager() ? sb.from('menu_items').select('id', { count: 'exact', head: true }).then((r) => { archivedCount = r.count || 0; }, () => {}) : null,
     loadCards().then((c) => { menuCards = c; }),
   ]);
-  items = check(rows) || [];
+  items = await archivePastEvents(check(rows) || []);
   openIds = new Set(); // the Menu page always opens folded
   openGroups = new Set();
   selecting = false; picked = new Set();

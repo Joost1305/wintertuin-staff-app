@@ -758,6 +758,15 @@ const login = async (p) => { await p.goto(BASE); await p.waitForSelector('#login
       if (!(await p.$('#printArea .mc-page'))) throw new Error('no printed card');
       await p.screenshot({ path: `${OUT}/27-menucard.png`, fullPage: false });
       await p.goto(BASE + '#/menucard/allergens'); await p.waitForFunction(() => /Allergenenkaart/.test(document.querySelector('#mc-frame').srcdoc || '')); });
+    await step('menu: dishes of an event that is over count as archived, upcoming ones stay', async () => {
+      const r = await p.evaluate(async () => {
+        const m = await import('./js/pages/menu.js');
+        const dishes = [{ id: 'a', category: 'Event: Wilderful Winterlab' }, { id: 'b', category: 'Event: Tom van der Leij' }, { id: 'c', category: 'Lunch' }, { id: 'd', category: 'Event: Onbekend' }, { id: 'e', category: 'Event: Los' }];
+        const events = [{ title: 'Wilderful Winterlab', event_date: '2026-11-23', menu: [] }, { title: 'Bedrijfsuitje', client_name: 'Tom van der Leij', event_date: '2026-12-10', menu: [] }, { title: 'X', event_date: '2026-11-01', menu: [{ item_id: 'e' }] }];
+        return m.pastEventDishes(dishes, events, '2026-12-08').map((x) => x.id).join(',');
+      });
+      if (r !== 'a,e') throw new Error(r);
+    });
     await step('table cards: dialog with front and back, sizes, a PDF with two A4 pages; no button on the allergen chart', async () => {
       await p.goto(BASE + '#/menucard/lunch'); await p.waitForSelector('#mcv-table');
       await p.click('#mcv-table'); await p.waitForSelector('.tc-dlg #tc-frame');
